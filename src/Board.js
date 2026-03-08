@@ -10,16 +10,17 @@ export default class Board extends React.Component {
     const clients = this.getClients();
     this.state = {
       clients: {
-        backlog: clients.filter(client => !client.status || client.status === 'backlog'),
-        inProgress: clients.filter(client => client.status && client.status === 'in-progress'),
-        complete: clients.filter(client => client.status && client.status === 'complete'),
+        backlog: clients.map(client => ({ ...client, status: 'backlog' })),
+        inProgress: [],
+        complete: [],
       }
-    }
+    };
     this.swimlanes = {
       backlog: React.createRef(),
       inProgress: React.createRef(),
       complete: React.createRef(),
-    }
+    };
+    this.dragula = null;
   }
   getClients() {
     return [
@@ -50,10 +51,101 @@ export default class Board extends React.Component {
       status: companyDetails[3],
     }));
   }
-  renderSwimlane(name, clients, ref) {
+  renderSwimlane(name, laneKey, clients, ref) {
     return (
-      <Swimlane name={name} clients={clients} dragulaRef={ref}/>
+      <Swimlane
+        name={name}
+        clients={clients}
+        dragulaRef={ref}
+        laneKey={laneKey}
+      />
     );
+  }
+
+  componentDidMount() {
+    const containers = [
+      this.swimlanes.backlog.current,
+      this.swimlanes.inProgress.current,
+      this.swimlanes.complete.current,
+    ].filter(Boolean);
+
+    this.dragula = Dragula(containers);
+    this.dragula.on('drop', (el, target, source, sibling) => {
+      this.handleDrop(el, target, source, sibling);
+    });
+  }
+
+  componentWillUnmount() {
+    if (this.dragula) {
+      this.dragula.destroy();
+      this.dragula = null;
+    }
+  }
+
+  handleDrop(el, target, source, sibling) {
+    if (!el || !target || !source) {
+      return;
+    }
+
+    const movedCardId = el.dataset.id;
+    const destinationLane = target.dataset.lane;
+    if (!movedCardId || !destinationLane) {
+      return;
+    }
+
+    // Revert Dragula's direct DOM move so React can render the canonical result.
+    if (this.dragula) {
+      this.dragula.cancel(true);
+    }
+
+    const statusKeyByLane = {
+      backlog: 'backlog',
+      'in-progress': 'inProgress',
+      complete: 'complete',
+    };
+    const destinationStateKey = statusKeyByLane[destinationLane];
+    if (!destinationStateKey) {
+      return;
+    }
+
+    this.setState(prevState => {
+      const updatedClients = {
+        backlog: [...prevState.clients.backlog],
+        inProgress: [...prevState.clients.inProgress],
+        complete: [...prevState.clients.complete],
+      };
+
+      let movedCard = null;
+      Object.keys(updatedClients).forEach(laneKey => {
+        const index = updatedClients[laneKey].findIndex(client => client.id === movedCardId);
+        if (index !== -1) {
+          movedCard = updatedClients[laneKey][index];
+          updatedClients[laneKey].splice(index, 1);
+        }
+      });
+
+      if (!movedCard) {
+        return null;
+      }
+
+      const updatedMovedCard = {
+        ...movedCard,
+        status: destinationLane,
+      };
+
+      const siblingCardId = sibling ? sibling.dataset.id : null;
+      let insertAt = updatedClients[destinationStateKey].length;
+      if (siblingCardId) {
+        const siblingIndex = updatedClients[destinationStateKey]
+          .findIndex(client => client.id === siblingCardId);
+        if (siblingIndex !== -1) {
+          insertAt = siblingIndex;
+        }
+      }
+
+      updatedClients[destinationStateKey].splice(insertAt, 0, updatedMovedCard);
+      return { clients: updatedClients };
+    });
   }
 
   render() {
@@ -62,13 +154,13 @@ export default class Board extends React.Component {
         <div className="container-fluid">
           <div className="row">
             <div className="col-md-4">
-              {this.renderSwimlane('Backlog', this.state.clients.backlog, this.swimlanes.backlog)}
+              {this.renderSwimlane('Backlog', 'backlog', this.state.clients.backlog, this.swimlanes.backlog)}
             </div>
             <div className="col-md-4">
-              {this.renderSwimlane('In Progress', this.state.clients.inProgress, this.swimlanes.inProgress)}
+              {this.renderSwimlane('In Progress', 'in-progress', this.state.clients.inProgress, this.swimlanes.inProgress)}
             </div>
             <div className="col-md-4">
-              {this.renderSwimlane('Complete', this.state.clients.complete, this.swimlanes.complete)}
+              {this.renderSwimlane('Complete', 'complete', this.state.clients.complete, this.swimlanes.complete)}
             </div>
           </div>
         </div>

@@ -1,0 +1,23 @@
+Kanban Feature Submission Notes
+
+Summary of changes
+- Added Dragula-based drag/drop handling for Shipping Requests board.
+- Added support for three swimlanes: backlog, in-progress, complete.
+- All tasks initialize in backlog on page load.
+- Card drag within a swimlane preserves frontend order.
+- Card drag across swimlanes persists in destination lane (frontend state only).
+- Card color updates based on lane status (backlog=grey, in-progress=blue, complete=green).
+
+Implementation details
+- src/Board.js
+  - Initializes board state with all cards in backlog.
+  - Registers Dragula on all lane containers.
+  - Handles `drop` event with state-first updates.
+  - Cancels Dragula DOM mutation before React render to avoid DOM reconciliation errors.
+  - Inserts moved cards at correct index using drop sibling reference.
+- src/Swimlane.js
+  - Added `data-lane` attribute to drag container for lane/status mapping.
+
+Notes
+- Backend updates were intentionally excluded per ticket instructions.
+- Change is frontend-only.
